@@ -42,5 +42,6 @@ jobs:
 
       - name: Run pytest
         env:
+          PYTHONPATH: .
           DATABASE_URL: postgresql+psycopg://algolab:algolab_password@localhost:5432/routeflow
-        run: pytest -v
+        run: python -m pytest -v
