@@ -13,7 +13,7 @@
       padding: 24px;
     }
     .container {
-      max-width: 960px;
+      max-width: 1020px;
       margin: 0 auto;
     }
     h1 {
@@ -89,10 +89,18 @@
     button.secondary:hover {
       background: #475569;
     }
+    button.danger {
+      background: #991b1b;
+      font-size: 12px;
+      padding: 6px 12px;
+    }
+    button.danger:hover {
+      background: #b91c1c;
+    }
     .results-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
     }
     .algo-box, .history-item {
       background: #0f172a;
@@ -117,11 +125,17 @@
     .history-meta {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       flex-wrap: wrap;
       gap: 8px;
       color: #94a3b8;
       font-size: 13px;
       margin-bottom: 8px;
+    }
+    .history-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }
     .history-route {
       font-weight: 700;
@@ -137,7 +151,7 @@
 <body>
   <div class="container">
     <h1>Route &amp; Flow Lab</h1>
-    <p>اختبار ومقارنة خوارزميات المسارات في الشبكات مع حفظ السجلات في PostgreSQL 18.</p>
+    <p>مقارنة Dijkstra و BFS و A* و Bellman-Ford مع حفظ السجلات في PostgreSQL 18.</p>
 
     <div class="card">
       <div class="row">
@@ -223,7 +237,7 @@
             <h3 class="algo-title">${item.algorithm}</h3>
             <div class="metric"><strong>المسار:</strong> ${item.path.length ? item.path.join(" → ") : "لا يوجد مسار"}</div>
             <div class="metric"><strong>التكلفة / القفزات:</strong> ${item.cost ?? "-"}</div>
-            <div class="metric"><strong>العُقد المفحوصة:</strong> ${item.visited_nodes}</div>
+            <div class="metric"><strong>العُقد / الاسترخاء:</strong> ${item.visited_nodes}</div>
             <div class="metric"><strong>زمن التنفيذ:</strong> ${item.execution_ms} ms</div>
           </div>
         `).join("");
@@ -231,6 +245,17 @@
         await loadHistory();
       } catch (err) {
         output.innerHTML = `<p class="error">تعذر الاتصال بـ FastAPI. تأكد أن الحاوية تعمل. (${err.message})</p>`;
+      }
+    }
+
+    async function deleteRun(runId) {
+      try {
+        const res = await fetch(`${API_BASE}/history/${runId}`, { method: "DELETE" });
+        if (res.ok) {
+          await loadHistory();
+        }
+      } catch (err) {
+        console.error("Failed to delete run:", err);
       }
     }
 
@@ -252,7 +277,7 @@
 
         historyList.innerHTML = data.runs.map(run => {
           const summary = (run.results || [])
-            .map(r => `${r.algorithm}: تكلفة/قفزات=${r.cost ?? "-"} (${r.path && r.path.length ? r.path.join(" → ") : "لا يوجد مسار"})`)
+            .map(r => `${r.algorithm}: ${r.cost ?? "-"} (${r.path && r.path.length ? r.path.join(" → ") : "لا يوجد مسار"})`)
             .join(" | ");
           const timeText = run.created_at ? new Date(run.created_at).toLocaleString() : "";
 
@@ -260,7 +285,10 @@
             <div class="history-item">
               <div class="history-meta">
                 <span class="history-route">#${run.id} — من ${run.start} إلى ${run.goal}</span>
-                <span>${timeText}</span>
+                <div class="history-actions">
+                  <span>${timeText}</span>
+                  <button class="danger" onclick="deleteRun(${run.id})">حذف</button>
+                </div>
               </div>
               <div class="metric">${summary}</div>
             </div>

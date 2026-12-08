@@ -6,11 +6,11 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 try:
-    from backend.algorithms import Graph, bfs_shortest_hops, dijkstra
+    from backend.algorithms import Graph, astar, bellman_ford, bfs_shortest_hops, dijkstra
     from backend.database import Base, engine, get_db
     from backend.models import RouteComparisonRun
 except ModuleNotFoundError:
-    from algorithms import Graph, bfs_shortest_hops, dijkstra
+    from algorithms import Graph, astar, bellman_ford, bfs_shortest_hops, dijkstra
     from database import Base, engine, get_db
     from models import RouteComparisonRun
 
@@ -21,7 +21,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Route & Flow Lab API", version="0.2.0", lifespan=lifespan)
+app = FastAPI(title="Route & Flow Lab API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -55,9 +55,12 @@ def compare_routes(payload: RouteRequest, db: Session = Depends(get_db)) -> dict
         for node, edges in payload.graph.items()
     }
 
-    dijkstra_res = dijkstra(typed_graph, payload.start, payload.goal)
-    bfs_res = bfs_shortest_hops(typed_graph, payload.start, payload.goal)
-    results = [dijkstra_res, bfs_res]
+    results = [
+        dijkstra(typed_graph, payload.start, payload.goal),
+        bfs_shortest_hops(typed_graph, payload.start, payload.goal),
+        astar(typed_graph, payload.start, payload.goal),
+        bellman_ford(typed_graph, payload.start, payload.goal),
+    ]
 
     run_record = RouteComparisonRun(
         start_node=payload.start,
@@ -98,3 +101,13 @@ def get_history(limit: int = 20, db: Session = Depends(get_db)) -> dict:
             for r in runs
         ],
     }
+
+
+@app.delete("/history/{run_id}")
+def delete_history_run(run_id: int, db: Session = Depends(get_db)) -> dict:
+    run = db.query(RouteComparisonRun).filter(RouteComparisonRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="History run not found")
+    db.delete(run)
+    db.commit()
+    return {"deleted": True, "id": run_id}
