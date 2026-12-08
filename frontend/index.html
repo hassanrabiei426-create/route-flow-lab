@@ -13,7 +13,7 @@
       padding: 24px;
     }
     .container {
-      max-width: 900px;
+      max-width: 960px;
       margin: 0 auto;
     }
     h1 {
@@ -26,6 +26,17 @@
       border-radius: 12px;
       padding: 20px;
       margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .card-header h2 {
+      margin: 0;
     }
     .row {
       display: flex;
@@ -62,7 +73,7 @@
       color: white;
       border: none;
       border-radius: 8px;
-      padding: 12px 22px;
+      padding: 11px 20px;
       font-size: 15px;
       font-weight: 700;
       cursor: pointer;
@@ -70,12 +81,20 @@
     button:hover {
       background: #0369a1;
     }
+    button.secondary {
+      background: #334155;
+      font-size: 13px;
+      padding: 8px 14px;
+    }
+    button.secondary:hover {
+      background: #475569;
+    }
     .results-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
       gap: 16px;
     }
-    .algo-box {
+    .algo-box, .history-item {
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 10px;
@@ -90,6 +109,25 @@
       margin: 6px 0;
       font-size: 14px;
     }
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .history-meta {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      color: #94a3b8;
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    .history-route {
+      font-weight: 700;
+      color: #38bdf8;
+      font-size: 15px;
+    }
     .error {
       color: #f87171;
       font-weight: 700;
@@ -99,7 +137,7 @@
 <body>
   <div class="container">
     <h1>Route &amp; Flow Lab</h1>
-    <p>اختبار ومقارنة خوارزميات المسارات في الشبكات عبر واجهة FastAPI المحلية.</p>
+    <p>اختبار ومقارنة خوارزميات المسارات في الشبكات مع حفظ السجلات في PostgreSQL 18.</p>
 
     <div class="card">
       <div class="row">
@@ -131,14 +169,26 @@
     </div>
 
     <div class="card">
-      <h2>النتائج</h2>
+      <h2>النتائج الحالية</h2>
       <div id="output" class="results-grid">
         <p>اضغط على زر التشغيل لعرض مقارنة الخوارزميات.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2>سجل المقارنات المحفوظة (PostgreSQL 18)</h2>
+        <button class="secondary" onclick="loadHistory()">تحديث السجل</button>
+      </div>
+      <div id="historyList" class="history-list">
+        <p>جاري تحميل السجل...</p>
       </div>
     </div>
   </div>
 
   <script>
+    const API_BASE = window.location.origin;
+
     async function runComparison() {
       const output = document.getElementById("output");
       const start = document.getElementById("startNode").value.trim();
@@ -156,7 +206,7 @@
       }
 
       try {
-        const res = await fetch("http://127.0.0.1:8000/compare-routes", {
+        const res = await fetch(`${API_BASE}/compare-routes`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ graph, start, goal })
@@ -177,10 +227,51 @@
             <div class="metric"><strong>زمن التنفيذ:</strong> ${item.execution_ms} ms</div>
           </div>
         `).join("");
+
+        await loadHistory();
       } catch (err) {
-        output.innerHTML = `<p class="error">تعذر الاتصال بـ FastAPI على المنفذ 8000. تأكد أن الحاوية تعمل. (${err.message})</p>`;
+        output.innerHTML = `<p class="error">تعذر الاتصال بـ FastAPI. تأكد أن الحاوية تعمل. (${err.message})</p>`;
       }
     }
+
+    async function loadHistory() {
+      const historyList = document.getElementById("historyList");
+      try {
+        const res = await fetch(`${API_BASE}/history?limit=15`);
+        const data = await res.json();
+
+        if (!res.ok) {
+          historyList.innerHTML = `<p class="error">${data.detail || "تعذر تحميل السجل"}</p>`;
+          return;
+        }
+
+        if (!data.runs || data.runs.length === 0) {
+          historyList.innerHTML = "<p>لا توجد مقارنات محفوظة بعد.</p>";
+          return;
+        }
+
+        historyList.innerHTML = data.runs.map(run => {
+          const summary = (run.results || [])
+            .map(r => `${r.algorithm}: تكلفة/قفزات=${r.cost ?? "-"} (${r.path && r.path.length ? r.path.join(" → ") : "لا يوجد مسار"})`)
+            .join(" | ");
+          const timeText = run.created_at ? new Date(run.created_at).toLocaleString() : "";
+
+          return `
+            <div class="history-item">
+              <div class="history-meta">
+                <span class="history-route">#${run.id} — من ${run.start} إلى ${run.goal}</span>
+                <span>${timeText}</span>
+              </div>
+              <div class="metric">${summary}</div>
+            </div>
+          `;
+        }).join("");
+      } catch (err) {
+        historyList.innerHTML = `<p class="error">تعذر جلب السجل: ${err.message}</p>`;
+      }
+    }
+
+    window.addEventListener("DOMContentLoaded", loadHistory);
   </script>
 </body>
 </html>
