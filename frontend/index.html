@@ -1,0 +1,186 @@
+﻿<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Route & Flow Lab — مختبر الخوارزميات والمسارات</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      padding: 24px;
+    }
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+    }
+    h1 {
+      margin-top: 0;
+      color: #38bdf8;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 20px;
+    }
+    .row {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 600;
+      color: #cbd5e1;
+    }
+    input, textarea {
+      width: 100%;
+      box-sizing: border-box;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 10px;
+      font-family: monospace;
+      direction: ltr;
+      text-align: left;
+    }
+    .field {
+      flex: 1 1 180px;
+    }
+    textarea {
+      min-height: 170px;
+    }
+    button {
+      background: #0284c7;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 22px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #0369a1;
+    }
+    .results-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
+    }
+    .algo-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .algo-title {
+      color: #38bdf8;
+      font-size: 18px;
+      margin: 0 0 10px 0;
+    }
+    .metric {
+      margin: 6px 0;
+      font-size: 14px;
+    }
+    .error {
+      color: #f87171;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Route &amp; Flow Lab</h1>
+    <p>اختبار ومقارنة خوارزميات المسارات في الشبكات عبر واجهة FastAPI المحلية.</p>
+
+    <div class="card">
+      <div class="row">
+        <div class="field">
+          <label for="startNode">نقطة البداية (Start)</label>
+          <input id="startNode" type="text" value="A" />
+        </div>
+        <div class="field">
+          <label for="goalNode">نقطة النهاية (Goal)</label>
+          <input id="goalNode" type="text" value="F" />
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="graphInput">بيانات الشبكة (JSON Graph)</label>
+          <textarea id="graphInput">{
+  "A": [["B", 4], ["C", 2]],
+  "B": [["C", 1], ["D", 5]],
+  "C": [["D", 8], ["E", 10]],
+  "D": [["E", 2], ["F", 6]],
+  "E": [["F", 3]],
+  "F": []
+}</textarea>
+        </div>
+      </div>
+
+      <button id="runBtn" onclick="runComparison()">تشغيل ومقارنة الخوارزميات</button>
+    </div>
+
+    <div class="card">
+      <h2>النتائج</h2>
+      <div id="output" class="results-grid">
+        <p>اضغط على زر التشغيل لعرض مقارنة الخوارزميات.</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function runComparison() {
+      const output = document.getElementById("output");
+      const start = document.getElementById("startNode").value.trim();
+      const goal = document.getElementById("goalNode").value.trim();
+      const rawGraph = document.getElementById("graphInput").value;
+
+      output.innerHTML = "<p>جاري التنفيذ...</p>";
+
+      let graph;
+      try {
+        graph = JSON.parse(rawGraph);
+      } catch (err) {
+        output.innerHTML = `<p class="error">خطأ في صياغة JSON: ${err.message}</p>`;
+        return;
+      }
+
+      try {
+        const res = await fetch("http://127.0.0.1:8000/compare-routes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ graph, start, goal })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          output.innerHTML = `<p class="error">${data.detail || "حدث خطأ في الخادم"}</p>`;
+          return;
+        }
+
+        output.innerHTML = data.results.map(item => `
+          <div class="algo-box">
+            <h3 class="algo-title">${item.algorithm}</h3>
+            <div class="metric"><strong>المسار:</strong> ${item.path.length ? item.path.join(" → ") : "لا يوجد مسار"}</div>
+            <div class="metric"><strong>التكلفة / القفزات:</strong> ${item.cost ?? "-"}</div>
+            <div class="metric"><strong>العُقد المفحوصة:</strong> ${item.visited_nodes}</div>
+            <div class="metric"><strong>زمن التنفيذ:</strong> ${item.execution_ms} ms</div>
+          </div>
+        `).join("");
+      } catch (err) {
+        output.innerHTML = `<p class="error">تعذر الاتصال بـ FastAPI على المنفذ 8000. تأكد أن الحاوية تعمل. (${err.message})</p>`;
+      }
+    }
+  </script>
+</body>
+</html>
